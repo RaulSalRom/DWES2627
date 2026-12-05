@@ -5,3 +5,10 @@
 // 3. session_destroy()
 // 4. Eliminar cookie de sesión con setcookie(session_name(), '', time() - 1000, '/')
 // 5. Redirigir a index.php
+error_reporting(E_ALL);
+session_start();
+$_SESSION = array();
+session_destroy();
+setcookie(session_name(), '', time() - 1000, '/');
+header('Location: index.php');
+exit;
