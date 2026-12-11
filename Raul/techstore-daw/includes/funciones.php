@@ -37,3 +37,23 @@ function procesarTotalCarrito($carrito, $catalogo, $callbackDescuento) {
 
     return round($total, 2);
 }
+
+function calcularGastosEnvio(array $carrito, float $totalProductos, string $tipoEnvio = 'estandar', float &$tarifaAplicada = 0.0): float {
+    if (empty($carrito)) {
+        return 0.0;
+    }
+
+    $tarifas = [
+        'estandar' => ['precio' => 3.50, 'minimo_gratis' => 400.0],
+        'urgente'  => ['precio' => 7.00, 'minimo_gratis' => 800.0],
+    ];
+
+    $config = $tarifas[$tipoEnvio] ?? $tarifas['estandar'];
+    $tarifaAplicada = $config['precio'];
+
+    if ($totalProductos >= $config['minimo_gratis']) {
+        return 0.0;
+    }
+
+    return array_sum($carrito) * $tarifaAplicada;
+}

@@ -13,6 +13,10 @@ if (!isset($_SESSION['usuario'])) {
 $alerta = '';
 $tipo_alerta = 'alerta-ok';
 
+if (!isset($_SESSION['tipo_envio'])) {
+    $_SESSION['tipo_envio'] = 'estandar';
+}
+
 // TODO (UT3/UT4): Procesar acciones POST:
 // 1. Vaciar carrito o eliminar línea
 // 2. Confirmar pedido:
@@ -22,7 +26,12 @@ $tipo_alerta = 'alerta-ok';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = filter_input(INPUT_POST, 'accion');
 
-    if ($accion === 'vaciar') {
+    if ($accion === 'envio') {
+        $tipoEnvioPost = filter_input(INPUT_POST, 'tipo_envio');
+        if (in_array($tipoEnvioPost, ['estandar', 'urgente'], true)) {
+            $_SESSION['tipo_envio'] = $tipoEnvioPost;
+        }
+    } elseif ($accion === 'vaciar') {
         $_SESSION['carrito'] = [];
         $alerta = 'Carrito vaciado correctamente.';
         $tipo_alerta = 'alerta-ok';
@@ -45,13 +54,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 foreach ($_SESSION['carrito'] as $id => $cantidad) {
                     if (!isset($_SESSION['catalogo'][$id]) || $_SESSION['catalogo'][$id]['stock'] < $cantidad) {
-                        throw new Exception('Stock insuficiente para completar el pedido.');
+                        $nombreProducto = $_SESSION['catalogo'][$id]['nombre'] ?? $id;
+                        throw new Exception("Stock insuficiente para el producto: {$nombreProducto}.");
                     }
                 }
                 foreach ($_SESSION['carrito'] as $id => $cantidad) {
                     $_SESSION['catalogo'][$id]['stock'] -= $cantidad;
                 }
                 $_SESSION['carrito'] = [];
+                $_SESSION['tipo_envio'] = 'estandar';
                 $alerta = 'Pedido confirmado y pagado correctamente.';
                 $tipo_alerta = 'alerta-ok';
             } catch (Exception $e) {
@@ -122,8 +133,24 @@ require_once 'includes/cabecera.php';
     $totalPedido = procesarTotalCarrito($_SESSION['carrito'], $_SESSION['catalogo'], function($total) {
         return $total;
     });
+    $tarifaAplicada = 0.0;
+    $gastosEnvio = calcularGastosEnvio($_SESSION['carrito'], $totalPedido, $_SESSION['tipo_envio'], $tarifaAplicada);
+    $totalFinal = $totalPedido + $gastosEnvio;
     ?>
-    <h3>Total Pedido: <?php echo number_format($totalPedido, 2); ?> €</h3>
+
+    <form method="POST" action="carrito.php" style="margin-top: 1.5rem; max-width: 350px;">
+        <input type="hidden" name="accion" value="envio">
+        <label for="tipo_envio"><strong>Método de envío:</strong></label>
+        <select name="tipo_envio" id="tipo_envio">
+            <option value="estandar" <?php echo $_SESSION['tipo_envio'] === 'estandar' ? 'selected' : ''; ?>>Estándar (3,50 €/ud - Gratis desde 400 €)</option>
+            <option value="urgente" <?php echo $_SESSION['tipo_envio'] === 'urgente' ? 'selected' : ''; ?>>Urgente (7,00 €/ud - Gratis desde 800 €)</option>
+        </select>
+        <button type="submit" class="btn">Actualizar envío</button>
+    </form>
+
+    <h3>Total Productos: <?php echo number_format($totalPedido, 2); ?> €</h3>
+    <p><strong>Gastos de envío:</strong> <?php echo $gastosEnvio == 0.0 ? 'GRATIS' : number_format($gastosEnvio, 2) . ' €'; ?></p>
+    <h3>Total Final: <?php echo number_format($totalFinal, 2); ?> €</h3>
 
     <!-- Formulario protegido con Token CSRF (UT4) -->
     <div style="display:flex; gap:1rem; margin-top: 1.5rem;">
